@@ -1,0 +1,560 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PrepBridge — AI Resume-to-Interview Coach</title>
+  <meta name="description" content="Turn your resume and target job description into a tailored gap report, mock interview coaching, STAR feedback, and a printable interview readiness sheet." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Top Bar -->
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <button type="button" class="brand" id="brandHomeBtn" aria-label="PrepBridge Home">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 19h16"></path>
+            <path d="M6 15V9a6 6 0 0 1 12 0v6"></path>
+            <path d="M9 19v-4a3 3 0 0 1 6 0v4"></path>
+          </svg>
+        </span>
+        <span>
+          PrepBridge
+          <span class="brand-sub">AI Resume-to-Interview Coach</span>
+        </span>
+      </button>
+
+      <div class="topbar-actions">
+        <button type="button" class="status-pill" id="engineStatusBtn" title="Configure AI engine">
+          <span class="status-dot" aria-hidden="true"></span>
+          <span class="status-label" id="engineStatusLabel">Instant Mode</span>
+        </button>
+
+        <button type="button" class="btn btn-ghost btn-sm" id="openHistoryBtn" title="Saved prep sessions">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="9"></circle>
+            <polyline points="12 7 12 12 15.5 14"></polyline>
+          </svg>
+          <span class="btn-text-hide-sm">History</span>
+          <span class="chip chip-primary" id="historyCount" style="padding:1px 7px;font-size:0.72rem;">0</span>
+        </button>
+
+        <button type="button" class="btn-icon" id="themeToggleBtn" aria-label="Toggle dark mode" title="Toggle light/dark theme">
+          <svg id="themeIconSun" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:none;">
+            <circle cx="12" cy="12" r="4"></circle>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+          </svg>
+          <svg id="themeIconMoon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+          </svg>
+        </button>
+
+        <button type="button" class="btn-icon" id="openSettingsBtn" aria-label="AI settings" title="AI & API settings">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="3"></circle>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Stepper -->
+  <div class="container stepper-wrap">
+    <nav class="stepper" aria-label="Prep workflow steps">
+      <button type="button" class="step-btn active" data-step="setup" id="navSetup">
+        <span class="step-num">1</span>
+        <span class="step-label">
+          <span>Upload &amp; Target</span>
+          <span class="step-sub">Resume + Job Role</span>
+        </span>
+      </button>
+      <button type="button" class="step-btn" data-step="analysis" id="navAnalysis" disabled>
+        <span class="step-num">2</span>
+        <span class="step-label">
+          <span>Match &amp; Gaps</span>
+          <span class="step-sub">Score + Bullet Rewrites</span>
+        </span>
+      </button>
+      <button type="button" class="step-btn" data-step="interview" id="navInterview" disabled>
+        <span class="step-num">3</span>
+        <span class="step-label">
+          <span>Mock Interview</span>
+          <span class="step-sub">Practice + STAR Coach</span>
+        </span>
+      </button>
+      <button type="button" class="step-btn" data-step="report" id="navReport" disabled>
+        <span class="step-num">4</span>
+        <span class="step-label">
+          <span>Readiness Sheet</span>
+          <span class="step-sub">Summary + Print PDF</span>
+        </span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Main Workspace -->
+  <main class="container">
+    <!-- Loading State -->
+    <section class="card card-elevated loading-card" id="loadingView" aria-live="polite">
+      <div class="spinner-ring" aria-hidden="true"></div>
+      <h3 id="loadingTitle">Analyzing your resume against the role…</h3>
+      <p id="loadingSubtitle">Mapping skills, finding interview traps, and writing tailored questions.</p>
+    </section>
+
+    <!-- STEP 1: Setup -->
+    <section class="step-panel active" id="step-setup">
+      <div class="hero">
+        <div class="hero-badge">Built for job switchers &amp; candidates who want real feedback</div>
+        <h1>Turn your resume into a <span class="gradient-text">winning interview</span></h1>
+        <p>Find the exact gaps interviewers will probe, upgrade weak bullets, and practice tailored mock questions with instant STAR-framework coaching.</p>
+
+        <div class="preset-bar">
+          <span class="preset-label">Try a 1-click sample:</span>
+          <button type="button" class="preset-chip" data-preset="pm">Product Manager</button>
+          <button type="button" class="preset-chip" data-preset="data">Data Analyst</button>
+          <button type="button" class="preset-chip" data-preset="frontend">Frontend Engineer</button>
+        </div>
+      </div>
+
+      <div class="card card-elevated">
+        <div class="grid-3" style="margin-bottom:18px;">
+          <div class="field">
+            <label for="targetRoleInput">Target Role Title <span class="label-hint">Required</span></label>
+            <input type="text" id="targetRoleInput" class="input" placeholder="e.g., Senior Product Manager" />
+          </div>
+          <div class="field">
+            <label for="experienceSelect">Experience Level</label>
+            <select id="experienceSelect" class="select">
+              <option value="Student / Fresher (0-1 yrs)">Student / Fresher (0-1 yrs)</option>
+              <option value="Early Career (1-3 yrs)">Early Career (1-3 yrs)</option>
+              <option value="Mid-Level (3-6 yrs)" selected>Mid-Level (3-6 yrs)</option>
+              <option value="Senior / Lead (6+ yrs)">Senior / Lead (6+ yrs)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="focusSelect">Interview Style</label>
+            <select id="focusSelect" class="select">
+              <option value="Balanced (Behavioral + Role)" selected>Balanced (Behavioral + Role)</option>
+              <option value="Behavioral & Leadership">Behavioral &amp; Leadership</option>
+              <option value="Technical & Case-Based">Technical &amp; Case-Based</option>
+              <option value="Hiring Manager Deep-Dive">Hiring Manager Deep-Dive</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <!-- Resume Input -->
+          <div class="field">
+            <label for="resumeInput">
+              <span>Your Resume <span class="label-hint">Required</span></span>
+              <span class="label-hint" id="resumeCharCount">0 words</span>
+            </label>
+
+            <div class="dropzone" id="resumeDropzone">
+              <div class="dropzone-info">
+                <span class="dropzone-icon" aria-hidden="true">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                    <polyline points="17 8 12 3 7 8"></polyline>
+                    <line x1="12" y1="3" x2="12" y2="15"></line>
+                  </svg>
+                </span>
+                <div>
+                  <div class="dropzone-text" id="uploadFileName">Drop a PDF, DOCX, or TXT resume</div>
+                  <div class="dropzone-sub">Parsed privately inside your browser</div>
+                </div>
+              </div>
+              <input type="file" id="resumeFileInput" accept=".txt,.md,.pdf,.docx" hidden />
+              <button type="button" class="btn btn-secondary btn-sm" id="browseResumeBtn">Choose file</button>
+            </div>
+
+            <textarea id="resumeInput" class="textarea" placeholder="Or paste your resume text here (summary, work experience bullets, skills, projects)…"></textarea>
+          </div>
+
+          <!-- Job Description Input -->
+          <div class="field">
+            <label for="jdInput">
+              <span>Target Job Description <span class="label-hint">Recommended</span></span>
+              <span class="label-hint" id="jdCharCount">0 words</span>
+            </label>
+            <textarea id="jdInput" class="textarea" style="min-height:278px;" placeholder="Paste the job posting here for accurate ATS keyword matching, gap detection, and role-specific interview traps. Leave blank to coach purely from your target role title and resume."></textarea>
+          </div>
+        </div>
+
+        <div class="form-error" id="setupError" style="margin-top:14px;" role="alert"></div>
+
+        <div class="submit-bar">
+          <span class="privacy-note">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+              <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+            </svg>
+            Your sessions auto-save locally in your browser.
+          </span>
+
+          <div class="flex-row">
+            <button type="button" class="btn btn-ghost" id="clearSetupBtn">Clear</button>
+            <button type="button" class="btn btn-primary btn-lg" id="analyzeBtn">
+              Analyze &amp; Build My Prep Plan
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="5" y1="12" x2="19" y2="12"></line>
+                <polyline points="12 5 19 12 12 19"></polyline>
+              </svg>
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- STEP 2: Match & Gaps Report -->
+    <section class="step-panel" id="step-analysis">
+      <div class="stack-lg">
+        <div class="mode-banner" id="analysisModeBanner"></div>
+
+        <div class="card card-elevated">
+          <div class="analysis-hero">
+            <div class="score-ring-wrap">
+              <div class="score-ring">
+                <svg viewBox="0 0 152 152" aria-hidden="true">
+                  <circle class="ring-track" cx="76" cy="76" r="64"></circle>
+                  <circle class="ring-progress" id="matchRingCircle" cx="76" cy="76" r="64" stroke-dasharray="402.12" stroke-dashoffset="402.12"></circle>
+                </svg>
+                <div class="score-ring-center">
+                  <span class="score-number" id="matchScoreNumber">0</span>
+                  <span class="score-denom">/ 100 match</span>
+                </div>
+              </div>
+              <div class="score-label" id="matchVerdictLabel">—</div>
+            </div>
+
+            <div class="stack-md">
+              <div>
+                <div class="flex-between">
+                  <h2 id="analysisRoleHeading" style="font-size:1.45rem;font-weight:800;letter-spacing:-0.025em;">—</h2>
+                  <button type="button" class="btn btn-secondary btn-sm" id="editInputsBtn">Edit Resume / JD</button>
+                </div>
+                <p id="analysisExecutiveSummary" class="text-sm" style="color:var(--text-secondary);margin-top:6px;"></p>
+              </div>
+
+              <div class="stack-sm" id="breakdownBars"></div>
+
+              <div class="flex-row" style="padding-top:6px;">
+                <button type="button" class="btn btn-primary" id="startInterviewBtn">
+                  Start Mock Interview (6 Questions)
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <line x1="5" y1="12" x2="19" y2="12"></line>
+                    <polyline points="12 5 19 12 12 19"></polyline>
+                  </svg>
+                </button>
+                <button type="button" class="btn btn-secondary" id="copyPitchBtn">Copy 30-Sec Intro Pitch</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Strengths & Gaps -->
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3 class="card-title">Matched Strengths</h3>
+                <p class="card-desc">Keywords &amp; capabilities clearly evidenced in your resume</p>
+              </div>
+              <span class="chip chip-match" id="matchedCountChip">0</span>
+            </div>
+            <div class="chip-list" id="matchedKeywordsList"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3 class="card-title">Missing Keywords &amp; Gaps</h3>
+                <p class="card-desc">High-signal requirements to weave into your resume &amp; stories</p>
+              </div>
+              <span class="chip chip-gap" id="missingCountChip">0</span>
+            </div>
+            <div class="chip-list" id="missingKeywordsList"></div>
+          </div>
+        </div>
+
+        <!-- Elevator Pitch & Traps -->
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3 class="card-title">Your 30-Second Intro Pitch</h3>
+                <p class="card-desc">Tailored for “Tell me about yourself”</p>
+              </div>
+            </div>
+            <div class="pitch-box" id="elevatorPitchBox"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3 class="card-title">Likely Interview Traps</h3>
+                <p class="card-desc">Spots interviewers are most likely to challenge</p>
+              </div>
+            </div>
+            <ul class="clean-list" id="interviewTrapsList"></ul>
+          </div>
+        </div>
+
+        <!-- Bullet Upgrades -->
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h3 class="card-title">Resume Bullet Upgrades</h3>
+              <p class="card-desc">Before → after rewrites with stronger action verbs and measurable framing</p>
+            </div>
+          </div>
+          <div class="stack-md" id="bulletRewritesList"></div>
+        </div>
+
+        <div class="flex-between">
+          <button type="button" class="btn btn-secondary" id="backToSetupBtn">← Back to Inputs</button>
+          <button type="button" class="btn btn-primary btn-lg" id="startInterviewBottomBtn">
+            Start Mock Interview →
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- STEP 3: Mock Interview -->
+    <section class="step-panel" id="step-interview">
+      <div class="interview-layout">
+        <!-- Question Sidebar -->
+        <aside class="card" style="padding:16px;">
+          <div class="flex-between" style="margin-bottom:10px;">
+            <span class="fw-700 text-sm">Question Deck</span>
+            <span class="chip chip-primary" id="interviewProgressChip" style="font-size:0.72rem;padding:2px 8px;">0 / 6</span>
+          </div>
+          <div class="q-nav" id="questionNav"></div>
+          <button type="button" class="btn btn-secondary btn-sm" id="finishInterviewBtn" style="width:100%;margin-top:14px;">
+            View Readiness Sheet →
+          </button>
+        </aside>
+
+        <!-- Active Question Card -->
+        <div>
+          <div class="card card-elevated">
+            <div class="question-meta">
+              <div class="flex-row">
+                <span class="chip chip-primary" id="qTypeBadge">Behavioral</span>
+                <span class="chip" id="qDifficultyBadge">Core</span>
+              </div>
+              <div class="flex-row">
+                <span class="timer-pill" id="answerTimer">00:00</span>
+                <button type="button" class="btn btn-ghost btn-sm" id="toggleTimerBtn">Start Timer</button>
+              </div>
+            </div>
+
+            <h2 class="question-text" id="activeQuestionText">—</h2>
+            <p class="question-focus" id="activeQuestionFocus"></p>
+
+            <div class="hint-box" id="hintBox"></div>
+
+            <div class="star-bar">
+              <div class="star-chips" aria-label="STAR framework coverage indicator">
+                <span class="text-xs text-muted fw-600">STAR check:</span>
+                <span class="star-chip" id="starS">S · Situation</span>
+                <span class="star-chip" id="starT">T · Task</span>
+                <span class="star-chip" id="starA">A · Action</span>
+                <span class="star-chip" id="starR">R · Result</span>
+              </div>
+              <button type="button" class="btn btn-ghost btn-sm" id="toggleHintBtn">Show Coach Hint</button>
+            </div>
+
+            <textarea id="answerInput" class="textarea textarea-sm" style="min-height:175px;" placeholder="Type your answer here as you would say it aloud — or click Speak Answer to dictate using your microphone…"></textarea>
+
+            <div class="answer-toolbar">
+              <div class="toolbar-left">
+                <button type="button" class="btn btn-secondary btn-sm mic-btn" id="voiceBtn">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path>
+                    <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
+                    <line x1="12" y1="19" x2="12" y2="23"></line>
+                    <line x1="8" y1="23" x2="16" y2="23"></line>
+                  </svg>
+                  <span id="voiceBtnLabel">Speak Answer</span>
+                </button>
+                <span class="word-count" id="answerWordCount">0 words</span>
+              </div>
+
+              <div class="flex-row">
+                <button type="button" class="btn btn-ghost btn-sm" id="prevQuestionBtn">← Prev</button>
+                <button type="button" class="btn btn-primary" id="submitAnswerBtn">Get Coaching Feedback</button>
+                <button type="button" class="btn btn-secondary btn-sm" id="nextQuestionBtn">Next →</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Feedback Output -->
+          <div id="feedbackContainer"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- STEP 4: Readiness Sheet -->
+    <section class="step-panel" id="step-report">
+      <div class="stack-lg">
+        <div class="flex-between no-print">
+          <div>
+            <h2 style="font-size:1.55rem;font-weight:800;letter-spacing:-0.025em;">Interview Readiness Sheet</h2>
+            <p class="text-sm text-muted" id="reportSubtitle">Your full summary, upgraded answers, and action checklist.</p>
+          </div>
+          <div class="flex-row">
+            <button type="button" class="btn btn-secondary btn-sm" id="copyReportBtn">Copy Summary</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="exportSessionBtn">Download JSON</button>
+            <button type="button" class="btn btn-primary btn-sm" id="printReportBtn">Print / Save PDF</button>
+          </div>
+        </div>
+
+        <div class="grid-4">
+          <div class="kpi-card">
+            <div class="kpi-label">Readiness Score</div>
+            <div class="kpi-value" id="kpiReadiness">—</div>
+            <div class="kpi-sub" id="kpiReadinessSub">Match + mock average</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Resume Match</div>
+            <div class="kpi-value" id="kpiMatch">—</div>
+            <div class="kpi-sub">Target role alignment</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Mock Average</div>
+            <div class="kpi-value" id="kpiMockAvg">—</div>
+            <div class="kpi-sub">Scored out of 10</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Questions Practiced</div>
+            <div class="kpi-value" id="kpiCompleted">0 / 6</div>
+            <div class="kpi-sub" id="kpiBestCat">Keep practicing!</div>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3 class="card-title">Performance by Category</h3>
+                <p class="card-desc">Where you shine and where one more rep pays off</p>
+              </div>
+            </div>
+            <div class="stack-sm" id="categoryBreakdownList"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3 class="card-title">Pre-Interview Action Checklist</h3>
+                <p class="card-desc">Check items off as you prepare — auto-saved</p>
+              </div>
+            </div>
+            <div class="stack-sm" id="actionChecklist"></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h3 class="card-title">Q&amp;A Review &amp; Upgraded Answers</h3>
+              <p class="card-desc">Expand any question to compare your draft and model answer</p>
+            </div>
+          </div>
+          <div class="stack-sm" id="reportReviewList"></div>
+        </div>
+
+        <div class="flex-between no-print">
+          <button type="button" class="btn btn-secondary" id="backToInterviewBtn">← Continue Practicing</button>
+          <button type="button" class="btn btn-primary" id="newSessionBtn">+ Start New Prep Session</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container">
+      PrepBridge · AI Resume-to-Interview Coach · Built for focused, measurable interview prep.
+    </div>
+  </footer>
+
+  <!-- Settings Modal -->
+  <div class="backdrop" id="settingsModal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+    <div class="modal">
+      <div class="card-header">
+        <div>
+          <h3 class="card-title" id="settingsTitle">AI Engine Settings</h3>
+          <p class="card-desc">Works out of the box. Optionally connect your own free Gemini or OpenAI key.</p>
+        </div>
+        <button type="button" class="btn-icon" id="closeSettingsBtn" aria-label="Close settings">✕</button>
+      </div>
+
+      <div class="stack-md">
+        <div class="mode-banner" id="modalServerStatus">Checking server AI status…</div>
+
+        <div class="field">
+          <label for="aiProviderSelect">Provider (Browser Key Override)</label>
+          <select id="aiProviderSelect" class="select">
+            <option value="gemini">Google Gemini (Free tier via AI Studio)</option>
+            <option value="openai">OpenAI (gpt-4o-mini)</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="apiKeyInput">
+            <span>API Key <span class="label-hint">Stored only in this browser</span></span>
+            <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" class="text-xs">Get free Gemini key ↗</a>
+          </label>
+          <input type="password" id="apiKeyInput" class="input" placeholder="Paste AIza... or sk-..." autocomplete="off" />
+        </div>
+
+        <div id="settingsTestResult" class="text-sm text-muted"></div>
+
+        <div class="flex-between" style="padding-top:10px;border-top:1px solid var(--border);">
+          <button type="button" class="btn btn-danger-ghost btn-sm" id="clearApiKeyBtn">Remove Key</button>
+          <div class="flex-row">
+            <button type="button" class="btn btn-secondary btn-sm" id="testApiKeyBtn">Test Connection</button>
+            <button type="button" class="btn btn-primary btn-sm" id="saveSettingsBtn">Save Settings</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Saved History Drawer -->
+  <div class="backdrop drawer-backdrop" id="historyDrawer" role="dialog" aria-modal="true" aria-labelledby="historyTitle">
+    <div class="drawer">
+      <div class="card-header" style="margin-bottom:0;">
+        <div>
+          <h3 class="card-title" id="historyTitle">Saved Sessions</h3>
+          <p class="card-desc">Stored locally in your browser</p>
+        </div>
+        <button type="button" class="btn-icon" id="closeHistoryBtn" aria-label="Close history">✕</button>
+      </div>
+
+      <div class="flex-row">
+        <button type="button" class="btn btn-secondary btn-sm" id="importJsonBtn">Import JSON</button>
+        <input type="file" id="importJsonInput" accept=".json" hidden />
+        <button type="button" class="btn btn-danger-ghost btn-sm" id="clearHistoryBtn">Clear All</button>
+      </div>
+
+      <div class="stack-sm" id="historyList" style="flex:1;overflow-y:auto;"></div>
+    </div>
+  </div>
+
+  <!-- Toasts -->
+  <div class="toast-container" id="toastContainer" aria-live="polite"></div>
+
+  <!-- Optional PDF & DOCX client-side extractors (gracefully skipped if offline) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" defer></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.8.0/mammoth.browser.min.js" defer></script>
+  <script src="engine.js" defer></script>
+  <script src="app.js" defer></script>
+</body>
+</html>
