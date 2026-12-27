@@ -11,7 +11,46 @@
  *   - OPENAI_MODEL     (Optional — defaults to gpt-4o-mini)
  */
 
-const ALLOWED_ACTIONS = new Set(['ping', 'analyze', 'evaluate', 'rewrite']);
+import { buildAnalyzePrompts, buildEvaluatePrompts } from '../ai-prompts.js';
+
+const ALLOWED_ACTIONS = new Set(['ping', 'analyze', 'evaluate']);
+const RATE_WINDOW_MS = 5 * 60 * 1000;
+const perClient = new Map();
+let rateWindow = Date.now();
+let totalRequests = 0;
+function withinRateLimit(req) {
+  const now = Date.now();
+  if (now - rateWindow >= RATE_WINDOW_MS) {
+    perClient.clear();
+    totalRequests = 0;
+    rateWindow = now;
+  }
+  // Best-effort in-memory guard only; configure distributed/platform rate limiting for production.
+  const key = String(req.headers?.['x-vercel-forwarded-for'] || req.socket?.remoteAddress || 'unknown').split(',')[0].trim().slice(0,128);
+  const count = perClient.get(key) || 0;
+  if (count >= 20 || totalRequests >= 120) return false;
+  perClient.set(key, count + 1);
+  totalRequests++;
+  return true;
+}
+function isText(value, max, required=true) {
+  return typeof value === 'string' && value.length <= max && (!required || value.trim().length > 0);
+}
+function getPrompts(action, payload) {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload) ||
+      !isText(payload.role,150) || !isText(payload.experience,100) ||
+      !isText(payload.resume, action === 'analyze' ? 12000 : 6000)) return null;
+  if (action === 'analyze') {
+    if (!isText(payload.focus,100) || !isText(payload.jd,9000,false) ||
+        payload.resume.trim().split(/\s+/).length < 15) return null;
+    return buildAnalyzePrompts({role:payload.role,experience:payload.experience,focus:payload.focus,resume:payload.resume,jd:payload.jd});
+  }
+  const q = payload.question;
+  if (!q || !isText(q.type,100) || !isText(q.question,4000) || !isText(q.focus,2000) ||
+      !isText(payload.answer,4000) || payload.answer.trim().split(/\s+/).length < 8) return null;
+  return buildEvaluatePrompts({role:payload.role,experience:payload.experience,resume:payload.resume},
+    {type:q.type,question:q.question,focus:q.focus},payload.answer);
+}
 
 function sendJson(res, status, data) {
   res.statusCode = status;
@@ -39,10 +78,10 @@ function extractJson(rawText) {
   }
 }
 
-async function discoverFlashModel(apiKey) {
+async function discoverFlashModel(apiKey, signal) {
   try {
     const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`
+      `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`, {signal}
     );
     if (!res.ok) return null;
     const json = await res.json();
@@ -66,7 +105,7 @@ async function discoverFlashModel(apiKey) {
   }
 }
 
-async function callGemini({ apiKey, model, systemPrompt, userPrompt }) {
+async function callGemini({ apiKey, model, systemPrompt, userPrompt, signal, maxTokens }) {
   const modelsToTry = [
     model,
     'gemini-3.8-flash',
@@ -82,6 +121,7 @@ async function callGemini({ apiKey, model, systemPrompt, userPrompt }) {
 
     const response = await fetch(endpoint, {
       method: 'POST',
+      signal,
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         system_instruction: systemPrompt
@@ -91,6 +131,7 @@ async function callGemini({ apiKey, model, systemPrompt, userPrompt }) {
         generationConfig: {
           temperature: 0.4,
           responseMimeType: 'application/json',
+          maxOutputTokens: maxTokens,
         },
       }),
     });
@@ -124,7 +165,7 @@ async function callGemini({ apiKey, model, systemPrompt, userPrompt }) {
   }
 
   // Dynamic fallback: discover the newest available Flash model for this key
-  const discovered = await discoverFlashModel(apiKey);
+  const discovered = await discoverFlashModel(apiKey, signal);
   if (discovered && !modelsToTry.includes(discovered)) {
     return await tryModel(discovered);
   }
@@ -132,10 +173,11 @@ async function callGemini({ apiKey, model, systemPrompt, userPrompt }) {
   throw lastError || new Error('Gemini request failed');
 }
 
-async function callOpenAI({ apiKey, model, systemPrompt, userPrompt }) {
+async function callOpenAI({ apiKey, model, systemPrompt, userPrompt, signal, maxTokens }) {
   const currentModel = model || 'gpt-4o-mini';
   const response = await fetch('https://api.openai.com/v1/chat/completions', {
     method: 'POST',
+    signal,
     headers: {
       'Content-Type': 'application/json',
       Authorization: `Bearer ${apiKey}`,
@@ -144,6 +186,7 @@ async function callOpenAI({ apiKey, model, systemPrompt, userPrompt }) {
       model: currentModel,
       temperature: 0.4,
       response_format: { type: 'json_object' },
+      max_completion_tokens: maxTokens,
       messages: [
         ...(systemPrompt ? [{ role: 'system', content: systemPrompt }] : []),
         { role: 'user', content: userPrompt },
@@ -192,7 +235,7 @@ export default async function handler(req, res) {
     }
   }
 
-  const { action, systemPrompt, userPrompt } = body || {};
+  const { action, payload } = body || {};
 
   if (!ALLOWED_ACTIONS.has(action)) {
     return sendJson(res, 400, { error: 'Unsupported action' });
@@ -212,9 +255,20 @@ export default async function handler(req, res) {
     });
   }
 
-  if (!userPrompt || typeof userPrompt !== 'string' || userPrompt.length > 35000) {
-    return sendJson(res, 400, { error: 'Invalid prompt payload' });
+  if (Object.hasOwn(body, 'systemPrompt') || Object.hasOwn(body, 'userPrompt')) {
+    return sendJson(res, 400, { error: 'Unsupported request format' });
   }
+  const prompts = getPrompts(action, payload);
+  if (!prompts || JSON.stringify(payload).length > 40000) {
+    return sendJson(res, 400, { error: 'Invalid input payload' });
+  }
+  if (!withinRateLimit(req)) {
+    res.setHeader('Retry-After', '300');
+    return sendJson(res, 429, { error: 'AI request limit reached. Please try again shortly.' });
+  }
+  const {systemPrompt,userPrompt} = prompts;
+  const signal = AbortSignal.timeout(40000);
+  const maxTokens = action === 'analyze' ? 8192 : 4096;
 
   try {
     const result =
@@ -224,12 +278,16 @@ export default async function handler(req, res) {
             model: process.env.GEMINI_MODEL || 'gemini-3.8-flash',
             systemPrompt,
             userPrompt,
+            signal,
+            maxTokens,
           })
         : await callOpenAI({
             apiKey: openaiKey,
             model: process.env.OPENAI_MODEL || 'gpt-4o-mini',
             systemPrompt,
             userPrompt,
+            signal,
+            maxTokens,
           });
 
     return sendJson(res, 200, {
@@ -241,7 +299,7 @@ export default async function handler(req, res) {
   } catch (err) {
     return sendJson(res, 502, {
       ok: false,
-      error: err?.message || 'AI provider error',
+      error: 'Live AI is temporarily unavailable. Please retry or use local mode.',
     });
   }
 }
