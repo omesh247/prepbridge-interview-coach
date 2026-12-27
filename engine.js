@@ -300,7 +300,7 @@ Requirements:
   }
 
   async function callDirectGemini({ apiKey, systemPrompt, userPrompt }) {
-    const models = ['gemini-2.5-flash', 'gemini-2.0-flash'];
+    const models = ['gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-2.5-flash'];
     let lastErr = null;
     for (const model of models) {
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
@@ -571,11 +571,34 @@ Return JSON with this exact structure:
     return found;
   }
 
+  function truncateClean(text, maxLen = 135) {
+    const clean = (text || '').trim().replace(/\s+/g, ' ');
+    if (clean.length <= maxLen) return clean;
+    const cut = clean.slice(0, maxLen);
+    const lastSpace = cut.lastIndexOf(' ');
+    return (lastSpace > 40 ? cut.slice(0, lastSpace) : cut).replace(/[.,;:—-]+$/, '') + '…';
+  }
+
   function extractBullets(resume) {
-    return (resume || '')
-      .split(/\r?\n/)
+    const lines = (resume || '').split(/\r?\n/);
+    const explicitBullets = lines
+      .filter((line) => /^\s*[•\-*–—]\s+/.test(line))
       .map((line) => line.replace(/^[\s•\-*–—]+/, '').trim())
-      .filter((line) => line.length >= 28 && line.length <= 240 && !/^(summary|experience|education|skills|projects)$/i.test(line));
+      .filter((line) => line.length >= 26 && line.length <= 260);
+    if (explicitBullets.length >= 2) return explicitBullets;
+
+    return lines
+      .slice(1)
+      .map((line) => line.replace(/^[\s•\-*–—]+/, '').trim())
+      .filter(
+        (line) =>
+          line.length >= 34 &&
+          line.length <= 240 &&
+          !line.includes('@') &&
+          !line.includes('|') &&
+          !/[—–]\s*(product|data|software|frontend|engineer|manager|analyst|developer)/i.test(line) &&
+          !/^(summary|experience|education|skills|projects|certifications)$/i.test(line)
+      );
   }
 
   function localAnalyze(input) {
@@ -662,24 +685,38 @@ Return JSON with this exact structure:
 
     const bulletRewrites = scoredBullets.slice(0, 3).map((item, idx) => {
       let cleaned = item.text.replace(/\.$/, '');
-      const verb = ['Spearheaded', 'Delivered', 'Optimized'][idx % 3];
+      const verb = ['Spearheaded', 'Delivered', 'Accelerated'][idx % 3];
       let reason = 'Strengthens ownership and makes the business result unmistakable.';
       if (item.weak) {
-        cleaned = cleaned.replace(new RegExp(`^${escapeRegExp(item.weak)}\\s+`, 'i'), '');
+        cleaned = cleaned
+          .replace(/^worked closely with\s+/i, 'cross-functional alignment with ')
+          .replace(/^worked on\s+/i, '')
+          .replace(/^helped improve\s+/i, 'improvements to ')
+          .replace(/^helped\s+/i, 'initiatives to ')
+          .replace(/^assisted\s+/i, 'efforts supporting ')
+          .replace(/^responsible for\s+/i, '')
+          .replace(/^involved in\s+/i, '')
+          .replace(/^supported\s+/i, '')
+          .replace(/^participated in\s+/i, '')
+          .replace(/^fixed\s+/i, 'resolution of ')
+          .replace(/^handled\s+/i, '')
+          .replace(/^shared\s+/i, 'distribution of ');
         reason = `Replaces passive opener ("${item.weak}") with direct ownership and quantified framing.`;
       } else if (!item.hasNum) {
         reason = 'Adds measurable outcome framing — replace bracketed numbers with your real metrics.';
       }
+      const lowerClean = cleaned.charAt(0).toLowerCase() + cleaned.slice(1);
       const after = item.hasNum
-        ? `${verb} ${cleaned.charAt(0).toLowerCase() + cleaned.slice(1)}, aligning directly with ${input.role} outcomes.`
-        : `${verb} ${cleaned.charAt(0).toLowerCase() + cleaned.slice(1)}, improving key efficiency/quality metrics by [X%] within [timeframe].`;
+        ? `${verb} ${lowerClean}, aligning directly with ${input.role} outcomes.`
+        : `${verb} ${lowerClean}, improving key efficiency or quality metrics by [X%] within [timeframe].`;
       return { before: item.text, after, reason };
     });
 
     const topMatchText = uniqueMatched.slice(0, 3).join(', ') || 'cross-functional execution';
     const topGap1 = uniqueMissing[0] || 'executive communication';
     const topGap2 = uniqueMissing[1] || 'measurable impact';
-    const firstBulletSnippet = (bullets[0] || 'delivered high-impact cross-functional projects').slice(0, 120).replace(/\.$/, '');
+    const headlineBullet = bullets.find((b) => /\d/.test(b)) || bullets[0] || 'delivered high-impact cross-functional projects';
+    const firstBulletSnippet = truncateClean(headlineBullet.replace(/\.$/, ''), 115);
 
     const summary = hasJd
       ? `Your resume already hits ${uniqueMatched.length} core requirement${uniqueMatched.length === 1 ? '' : 's'} (including ${topMatchText}), giving you a ${matchScore}/100 baseline fit for ${input.role}. The fastest way to stand out is addressing ${topGap1} and ${topGap2} with concrete stories and quantified metrics.`
@@ -687,7 +724,10 @@ Return JSON with this exact structure:
 
     const candidateNameMatch = (input.resume.split(/\r?\n/)[0] || '').split(/[—\-|]/)[0].trim();
     const hasMetric = metricMatches > 0;
-    const elevatorPitch = `I'm a ${candidateNameMatch && candidateNameMatch.length < 28 ? candidateNameMatch + ', a ' : ''}candidate targeting ${input.role} with hands-on strengths in ${topMatchText}. Most recently, I ${firstBulletSnippet.charAt(0).toLowerCase() + firstBulletSnippet.slice(1)}. I'm excited about this role because it lets me combine my execution track record with deeper impact in ${topGap1} and ${uniqueMatched[0] || 'solving real customer problems'}.`;
+    const introLead = candidateNameMatch && candidateNameMatch.length < 28 && !candidateNameMatch.includes('@')
+      ? `I'm ${candidateNameMatch}, targeting ${input.role}`
+      : `I'm targeting ${input.role}`;
+    const elevatorPitch = `${introLead} with hands-on strengths in ${topMatchText}. Most recently, I ${firstBulletSnippet.charAt(0).toLowerCase() + firstBulletSnippet.slice(1)}. I'm excited about this role because it lets me combine my execution track record with deeper impact in ${topGap1} and ${uniqueMatched[0] || 'solving real customer problems'}.`;
 
     const interviewTraps = [
       `Expect probing on "${topGap1}" — it appears in the target expectations but isn't clearly evidenced on your resume.`,
@@ -700,13 +740,13 @@ Return JSON with this exact structure:
         : 'Avoid vague "we" language — interviewers want to know the exact decisions *you* personally drove.'
     ];
 
-    const strongBullet = bullets.find((b) => /\d/.test(b)) || bullets[0] || 'your most impactful recent project';
+    const strongBullet = truncateClean(headlineBullet, 140);
     const questions = [
       {
         id: 'q1',
         type: 'Resume Deep-Dive',
         difficulty: 'Core',
-        question: `Walk me through this achievement from your resume: "${strongBullet.slice(0, 125)}" — what was the hardest trade-off, and what was your personal contribution?`,
+        question: `Walk me through this achievement from your resume: "${strongBullet}" — what was the hardest trade-off, and what was your personal contribution?`,
         focus: 'Verifies real ownership, decision-making, and accuracy behind your headline resume bullet.',
         hint: 'Spend 15 seconds on context, 50% on the exact decisions *you* made and why, and end with the quantified result and one lesson learned.'
       },
@@ -819,7 +859,7 @@ Return JSON with this exact structure:
     if (fillerMatches >= 2) improvements.push('Trim filler words ("basically", "kind of", "things") to sound more executive.');
 
     const topSkill = session.analysis?.matchedKeywords?.[0] || 'cross-functional execution';
-    const modelAnswer = `In my previous role, we were facing a challenge directly related to ${question.type.toLowerCase()} priorities around ${topSkill} (Situation). My goal was to deliver a measurable improvement without slowing down the team (Task). First, I audited the baseline data and spoke with stakeholders to pinpoint the biggest bottleneck. Second, I proposed a focused plan, aligned engineering and design on clear trade-offs, and executed the highest-leverage change first (Action). As a result, we improved our target metric by [X% — insert your real figure] within [timeframe], and documented the playbook so the team could repeat it. Connect your API key in Settings for a hyper-specific AI rewrite anchored line-by-line to your resume (Result).`;
+    const modelAnswer = `In my previous role, we were facing a challenge directly related to ${question.type.toLowerCase()} priorities around ${topSkill} (Situation). My goal was to deliver a measurable improvement without slowing down the team (Task). First, I audited the baseline data and spoke with stakeholders to pinpoint the biggest bottleneck. Second, I proposed a focused plan, aligned engineering and design on clear trade-offs, and executed the highest-leverage change first (Action). As a result, we improved our target metric by [X% — insert your real figure] within [timeframe], and documented the playbook so the team could repeat it (Result).`;
 
     return {
       score,

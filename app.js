@@ -362,9 +362,13 @@
     const a = session.analysis;
     const banner = $('analysisModeBanner');
     banner.className = `mode-banner ${a.isLive ? 'live' : 'local'}`;
-    banner.innerHTML = a.isLive
-      ? `<span><strong>${escapeHtml(a.modeLabel)}</strong> · Tailored directly to your resume &amp; target job description.</span>`
-      : `<span><strong>${escapeHtml(a.modeLabel)}</strong> · Full workflow active with zero API cost. <button type="button" class="btn btn-secondary btn-sm" id="bannerConfigBtn" style="margin-left:8px;">Connect Free Gemini Key</button></span>`;
+    if (a.isLive) {
+      banner.innerHTML = `<span><strong>${escapeHtml(a.modeLabel)}</strong> · Tailored directly to your resume &amp; target job description.</span>`;
+    } else if (state.serverStatus?.configured) {
+      banner.innerHTML = `<span><strong>${escapeHtml(a.modeLabel)}</strong> · Live AI was temporarily unavailable, so we ran instant analysis to keep your flow uninterrupted.</span>`;
+    } else {
+      banner.innerHTML = `<span><strong>${escapeHtml(a.modeLabel)}</strong> · Full workflow active with zero API cost. <button type="button" class="btn btn-secondary btn-sm" id="bannerConfigBtn" style="margin-left:8px;">Connect Free Gemini Key</button></span>`;
+    }
 
     const bannerBtn = $('bannerConfigBtn');
     if (bannerBtn) bannerBtn.addEventListener('click', openSettingsModal);
