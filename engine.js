@@ -319,7 +319,7 @@ Requirements:
       if (!res.ok) {
         const body = await res.text().catch(() => '');
         lastErr = new Error(`Gemini (${res.status}): ${body.slice(0, 180)}`);
-        if (res.status === 404 || res.status === 400) continue;
+        if ([400, 404, 429, 500, 502, 503, 504].includes(res.status)) continue;
         throw lastErr;
       }
       const json = await res.json();
@@ -706,9 +706,13 @@ Return JSON with this exact structure:
         reason = 'Adds measurable outcome framing — replace bracketed numbers with your real metrics.';
       }
       const lowerClean = cleaned.charAt(0).toLowerCase() + cleaned.slice(1);
+      const startsWithPastVerb = /^(coordinated|partnered|collaborated|built|launched|owned|led|ran|wrote|designed|created|automated|developed|integrated|converted|maintained|documented)\b/i.test(lowerClean);
+      const rewrittenLead = startsWithPastVerb
+        ? cleaned.charAt(0).toUpperCase() + cleaned.slice(1)
+        : `${verb} ${lowerClean}`;
       const after = item.hasNum
-        ? `${verb} ${lowerClean}, aligning directly with ${input.role} outcomes.`
-        : `${verb} ${lowerClean}, improving key efficiency or quality metrics by [X%] within [timeframe].`;
+        ? `${rewrittenLead}, aligning directly with ${input.role} outcomes.`
+        : `${rewrittenLead}, improving key efficiency or quality metrics by [X%] within [timeframe].`;
       return { before: item.text, after, reason };
     });
 
