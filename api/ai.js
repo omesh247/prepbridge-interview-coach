@@ -117,7 +117,8 @@ async function callGemini({ apiKey, model, systemPrompt, userPrompt }) {
       return await tryModel(currentModel);
     } catch (err) {
       lastError = err;
-      if (err.status === 404 || err.status === 400) continue;
+      // Fallback to next model on model-not-found, high-demand (503), rate-limit (429), or transient 5xx
+      if ([400, 404, 429, 500, 502, 503, 504].includes(err.status)) continue;
       throw err;
     }
   }
