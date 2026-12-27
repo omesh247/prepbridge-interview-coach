@@ -3,5 +3,9 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "AI Resume-to-Interview Coach — zero-build web app with Vercel serverless Gemini/OpenAI proxy"
+  "description": "AI Resume-to-Interview Coach \u2014 zero-build web app with Vercel serverless Gemini/OpenAI proxy",
+  "scripts": {
+    "test": "node tests/qa-unit.mjs",
+    "test:browser": "node tests/qa-smoke.mjs"
+  }
 }

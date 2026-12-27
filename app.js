@@ -13,7 +13,7 @@
 
   const DEFAULT_CHECKLIST = [
     'Review your 30-second intro pitch aloud twice until natural.',
-    'Replace bracketed [X%] placeholders in your upgraded resume bullets with real metrics.',
+    'Verify every suggested resume claim; add real metrics only when you have evidence.',
     'Prepare 1 concrete example for your top missing keyword / gap.',
     'Have 3 thoughtful questions ready to ask the hiring manager at the end.',
     'Check microphone, lighting, and keep this Prep Sheet open as a quick reference.',
@@ -26,6 +26,8 @@
     sessions: [],
     currentSessionId: null,
     activeQuestionIndex: 0,
+    analyzing: false,
+    scoring: false,
     settings: { provider: 'gemini', apiKey: '' },
     serverStatus: { configured: false, provider: null, available: false },
     timer: { running: false, seconds: 0, intervalId: null },
@@ -288,6 +290,7 @@
   }
 
   async function handleAnalyze() {
+    if (state.analyzing) return;
     const role = $('targetRoleInput').value.trim();
     const experience = $('experienceSelect').value;
     const focus = $('focusSelect').value;
@@ -304,8 +307,13 @@
       $('resumeInput').focus();
       return;
     }
+    if (role.length > 150 || resume.length > 12000 || jd.length > 9000) {
+      showSetupError('Please keep your role under 150 characters, resume under 12,000 characters and job description under 9,000 characters.');
+      return;
+    }
     showSetupError('');
-
+    state.analyzing = true;
+    $('analyzeBtn').disabled = true;
     const badge = getEngineBadgeInfo();
     setLoading(
       true,
@@ -315,11 +323,21 @@
         : 'Running instant skill extraction, impact audit, and building your tailored interview deck.'
     );
 
-    const analysis = await window.PrepEngine.analyze(
+    let analysis;
+    try {
+      analysis = await window.PrepEngine.analyze(
       { role, experience, focus, resume, jd },
       state.settings,
       state.serverStatus
-    );
+      );
+    } catch (_) {
+      goToStep('setup');
+      showSetupError('Analysis could not be completed. Please try again with shorter inputs.');
+      return;
+    } finally {
+      state.analyzing = false;
+      $('analyzeBtn').disabled = false;
+    }
 
     const session = {
       id: `sess_${Date.now()}`,
@@ -343,7 +361,7 @@
     saveSessions();
 
     if (analysis.warning) {
-      toast('Live AI hit a limit — used Instant Local Analysis instead.', 'error');
+      toast('Live AI unavailable or incomplete — used Instant Local Analysis instead.', 'error');
     } else {
       toast(`Prep plan ready! Match score: ${analysis.matchScore}/100`, 'success');
     }
@@ -510,6 +528,7 @@
       try { state.voice.recognition.stop(); } catch (_) {}
     }
     state.voice.recording = false;
+    state.voice.recognition = null;
     $('voiceBtn').classList.remove('recording');
     $('voiceBtnLabel').textContent = 'Speak Answer';
   }
@@ -533,6 +552,7 @@
     let finalTranscript = '';
 
     recognition.onresult = (event) => {
+      if (state.voice.recognition !== recognition || !state.voice.recording) return;
       let interim = '';
       for (let i = event.resultIndex; i < event.results.length; i++) {
         const piece = event.results[i][0].transcript;
@@ -543,11 +563,12 @@
         }
       }
       const combined = [baseText, (finalTranscript + interim).trim()].filter(Boolean).join(' ');
-      $('answerInput').value = combined;
+      $('answerInput').value = combined.slice(0,4000);
       syncDraftAnswer();
     };
 
     recognition.onerror = (event) => {
+      if (state.voice.recognition !== recognition) return;
       if (event.error !== 'no-speech' && event.error !== 'aborted') {
         toast(`Mic error: ${event.error}. Check microphone permissions.`, 'error');
       }
@@ -555,7 +576,7 @@
     };
 
     recognition.onend = () => {
-      stopVoiceRecording();
+      if (state.voice.recognition === recognition) stopVoiceRecording();
     };
 
     state.voice.recognition = recognition;
@@ -577,6 +598,17 @@
     const q = questions[state.activeQuestionIndex];
     if (!q) return;
     const val = $('answerInput').value;
+    if ((session.answers[q.id] || '').trim() !== val.trim() && session.evaluations[q.id]) {
+      delete session.evaluations[q.id];
+      renderFeedback(null);
+      const completed = questions.filter(item => session.evaluations[item.id]).length;
+      $('interviewProgressChip').textContent = `${completed} / ${questions.length}`;
+      const nav = document.querySelector(`.q-nav-btn[data-qidx="${state.activeQuestionIndex}"]`);
+      nav?.classList.remove('done');
+      nav?.querySelector('.q-score-badge')?.remove();
+      const index = nav?.querySelector('.q-index');
+      if (index) index.textContent = String(state.activeQuestionIndex + 1);
+    }
     session.answers[q.id] = val;
     session.updatedAt = Date.now();
     $('answerWordCount').textContent = `${window.PrepEngine.countWords(val)} words`;
@@ -653,7 +685,7 @@
     const scoreColor = evalObj.score >= 8 ? 'var(--success)' : evalObj.score >= 6 ? 'var(--primary)' : 'var(--warn)';
     const subItems = [
       { label: 'Relevance', val: evalObj.subscores.relevance },
-      { label: 'STAR Structure', val: evalObj.subscores.structure },
+      { label: 'Answer Structure', val: evalObj.subscores.structure },
       { label: 'Evidence & Metrics', val: evalObj.subscores.evidence },
       { label: 'Clarity', val: evalObj.subscores.clarity },
     ];
@@ -729,6 +761,7 @@
   }
 
   async function handleSubmitAnswer() {
+    if (state.scoring) return;
     const session = getCurrentSession();
     if (!session) return;
     const q = getQuestionList(session)[state.activeQuestionIndex];
@@ -745,6 +778,7 @@
     pauseTimer();
 
     const btn = $('submitAnswerBtn');
+    state.scoring = true;
     btn.disabled = true;
     btn.textContent = 'Scoring Answer…';
 
@@ -756,19 +790,31 @@
         state.settings,
         state.serverStatus
       );
+      // Do not overwrite a draft that changed during a request, or resurrect a removed session.
+      if (!state.sessions.includes(session) || String(session.answers[q.id] || '').trim() !== answer) {
+        toast('Your draft changed while scoring. Submit the latest version for feedback.', 'info');
+        return;
+      }
       session.answers[q.id] = answer;
       session.evaluations[q.id] = evaluation;
       session.updatedAt = Date.now();
       saveSessions();
 
       if (evaluation.warning) {
-        toast('Live AI hit a limit — used Instant Local Coach instead.', 'error');
+        toast('Live AI unavailable or incomplete — used Instant Local Coach instead.', 'error');
       } else {
         toast(`Scored ${evaluation.score}/10 — ${evaluation.verdict}`, 'success');
       }
-      renderInterview(session);
-      $('feedbackContainer').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      if (state.step === 'interview' && getCurrentSession() === session) {
+        renderInterview(session);
+        if (getQuestionList(session)[state.activeQuestionIndex]?.id === q.id) {
+          $('feedbackContainer').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+      } else if (state.step === 'report' && getCurrentSession() === session) renderReport(session);
+    } catch (_) {
+      toast('Unable to score the answer. Please try again.', 'error');
     } finally {
+      state.scoring = false;
       btn.disabled = false;
       btn.textContent = 'Get Coaching Feedback';
     }
@@ -784,11 +830,17 @@
     const match = session.analysis.matchScore;
     const readiness = avgOutOf10 !== null
       ? Math.round(match * 0.45 + avgOutOf10 * 10 * 0.55)
-      : Math.round(match * 0.65);
+      : null;
+    const complete = questions.length > 0 && evals.length === questions.length;
+    const readinessLabel = avgOutOf10 === null ? 'Practice a question to estimate readiness'
+      : !complete ? `Provisional · ${evals.length}/${questions.length} scored`
+      : readiness >= 75 ? 'Strong practice performance'
+      : readiness >= 55 ? 'Keep sharpening key gaps' : 'More practice recommended';
 
     const sortedBest = [...evals].sort((a, b) => b.eval.score - a.eval.score);
     return {
       readiness,
+      readinessLabel,
       match,
       avgOutOf10,
       completed: evals.length,
@@ -802,9 +854,9 @@
     const stats = computeReadiness(session);
     $('reportSubtitle').textContent = `${session.role} · ${session.experience} · Updated ${formatDate(session.updatedAt)}`;
 
-    $('kpiReadiness').textContent = `${stats.readiness}%`;
-    $('kpiReadiness').style.color = stats.readiness >= 75 ? 'var(--success)' : stats.readiness >= 55 ? 'var(--primary)' : 'var(--warn)';
-    $('kpiReadinessSub').textContent = stats.avgOutOf10 !== null ? 'Ready to walk in confidently' : 'Practice mock answers to boost';
+    $('kpiReadiness').textContent = stats.readiness === null ? '—' : `${stats.readiness}%`;
+    $('kpiReadiness').style.color = stats.readiness === null ? 'var(--text-muted)' : stats.readiness >= 75 && stats.completed === stats.total ? 'var(--success)' : stats.readiness >= 55 ? 'var(--primary)' : 'var(--warn)';
+    $('kpiReadinessSub').textContent = stats.readinessLabel;
 
     $('kpiMatch').textContent = `${stats.match}/100`;
     $('kpiMockAvg').textContent = stats.avgOutOf10 !== null ? `${stats.avgOutOf10}/10` : '—';
@@ -897,7 +949,7 @@
     const lines = [
       `PrepBridge — Interview Readiness Sheet`,
       `Role: ${session.role} (${session.experience})`,
-      `Readiness Score: ${stats.readiness}% | Resume Match: ${stats.match}/100 | Mock Avg: ${stats.avgOutOf10 ?? 'N/A'}/10`,
+      `Readiness Estimate: ${stats.readiness === null ? 'Not yet scored' : stats.readiness + '%'} | ${stats.readinessLabel} | Resume Match: ${stats.match}/100 | Mock Avg: ${stats.avgOutOf10 === null ? 'N/A' : stats.avgOutOf10 + '/10'}`,
       '',
       `30-SECOND INTRO PITCH:`,
       session.analysis.elevatorPitch,
@@ -1009,18 +1061,49 @@
     $('historyDrawer').classList.remove('open');
   }
 
+  function validSession(s) {
+    const plain = x => x && typeof x === 'object' && !Array.isArray(x);
+    const text = (x, max=15000) => typeof x === 'string' && x.length <= max;
+    const score = (x, max) => typeof x === 'number' && Number.isFinite(x) && x >= 0 && x <= max;
+    const texts = x => Array.isArray(x) && x.length <= 30 && x.every(v => text(v,5000));
+    if (!plain(s) || !text(s.role,150) || !s.role.trim() || !text(s.resume,12000) ||
+        !text(s.experience,100) || !text(s.focus,100) || !text(s.jd || '',9000) ||
+        !plain(s.analysis) || !plain(s.answers) || !plain(s.evaluations)) return false;
+    const a = s.analysis;
+    if (!score(a.matchScore,100) || !text(a.modeLabel,100) || !text(a.verdict,500) ||
+        !text(a.summary) || !text(a.elevatorPitch) || !texts(a.matchedKeywords) || !texts(a.missingKeywords) ||
+        !texts(a.interviewTraps) || !Array.isArray(a.breakdown) || a.breakdown.length !== 4 ||
+        !a.breakdown.every(b => plain(b) && text(b.label,100) && score(b.score,100)) ||
+        !Array.isArray(a.bulletRewrites) || a.bulletRewrites.length > 4 ||
+        !a.bulletRewrites.every(b => plain(b) && ['before','after','reason'].every(k => text(b[k],5000))) ||
+        !Array.isArray(a.questions) || a.questions.length !== 6 ||
+        !a.questions.every(q => plain(q) && ['id','type','difficulty','question','focus','hint'].every(k => text(q[k],5000)) &&
+          /^q[1-6]$/.test(q.id) && q.question.trim()) ||
+        new Set(a.questions.map(q=>q.id)).size !== 6) return false;
+    return Object.entries(s.answers).every(([id,v]) => /^q[1-6]$/.test(id) && text(v,4000)) &&
+      Object.entries(s.evaluations).every(([id,e]) => /^q[1-6]$/.test(id) && plain(e) && score(e.score,10) &&
+        plain(e.subscores) && ['structure','relevance','evidence','clarity'].every(k => score(e.subscores[k],10)) &&
+        text(e.modeLabel,100) && text(e.verdict,500) && texts(e.strengths) && texts(e.improvements) &&
+        text(e.modelAnswer) && text(e.followUp)) &&
+      (s.checklist === undefined || (Array.isArray(s.checklist) && s.checklist.length <= 20 &&
+        s.checklist.every(c => plain(c) && text(c.text,1000) && typeof c.done === 'boolean')));
+  }
+
   function handleImportJson(file) {
     if (!file) return;
+    if (file.size > 1024 * 1024) { toast('Session file is too large (1 MB limit).', 'error'); return; }
     const reader = new FileReader();
     reader.onload = () => {
       try {
         const imported = JSON.parse(String(reader.result || ''));
-        if (!imported.role || !imported.analysis) {
+        if (!validSession(imported)) {
           throw new Error('Invalid PrepBridge session file.');
         }
         imported.id = `sess_${Date.now()}`;
         imported.updatedAt = Date.now();
         state.sessions.unshift(imported);
+        state.sessions = state.sessions.slice(0,20);
+        state.activeQuestionIndex = 0;
         state.currentSessionId = imported.id;
         saveSessions();
         renderHistoryList();
@@ -1212,7 +1295,7 @@
       e.target.value = '';
     });
     $('clearHistoryBtn').addEventListener('click', () => {
-      if (!state.sessions.length) return;
+      if (!state.sessions.length || !window.confirm('Clear all locally saved prep sessions? Export any sessions you need first.')) return;
       state.sessions = [];
       state.currentSessionId = null;
       saveSessions();

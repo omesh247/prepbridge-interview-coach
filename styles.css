@@ -1730,3 +1730,18 @@ main {
     display: block !important;
   }
 }
+/* Keep user-generated content contained on narrow devices. */
+.grid-2 > *, .grid-3 > *, .grid-4 > *, .interview-layout > *, .analysis-hero > * {
+  min-width: 0;
+}
+.privacy-note {
+  max-width: 100%;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.privacy-note svg {
+  flex-shrink: 0;
+}
+.rewrite-item, .model-answer-box, .q-review-item, .metric-name, .chip {
+  overflow-wrap: anywhere;
+}

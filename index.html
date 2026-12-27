@@ -125,7 +125,7 @@
         <div class="grid-3" style="margin-bottom:18px;">
           <div class="field">
             <label for="targetRoleInput">Target Role Title <span class="label-hint">Required</span></label>
-            <input type="text" id="targetRoleInput" class="input" placeholder="e.g., Senior Product Manager" />
+            <input type="text" id="targetRoleInput" maxlength="150" class="input" placeholder="e.g., Senior Product Manager" />
           </div>
           <div class="field">
             <label for="experienceSelect">Experience Level</label>
@@ -166,14 +166,14 @@
                 </span>
                 <div>
                   <div class="dropzone-text" id="uploadFileName">Drop a PDF, DOCX, or TXT resume</div>
-                  <div class="dropzone-sub">Parsed privately inside your browser</div>
+                  <div class="dropzone-sub">File text is extracted in your browser</div>
                 </div>
               </div>
               <input type="file" id="resumeFileInput" accept=".txt,.md,.pdf,.docx" hidden />
               <button type="button" class="btn btn-secondary btn-sm" id="browseResumeBtn">Choose file</button>
             </div>
 
-            <textarea id="resumeInput" class="textarea" placeholder="Or paste your resume text here (summary, work experience bullets, skills, projects)…"></textarea>
+            <textarea id="resumeInput" class="textarea" maxlength="12000" placeholder="Or paste your resume text here (summary, work experience bullets, skills, projects)…"></textarea>
           </div>
 
           <!-- Job Description Input -->
@@ -182,7 +182,7 @@
               <span>Target Job Description <span class="label-hint">Recommended</span></span>
               <span class="label-hint" id="jdCharCount">0 words</span>
             </label>
-            <textarea id="jdInput" class="textarea" style="min-height:278px;" placeholder="Paste the job posting here for accurate ATS keyword matching, gap detection, and role-specific interview traps. Leave blank to coach purely from your target role title and resume."></textarea>
+            <textarea id="jdInput" class="textarea" maxlength="9000" style="min-height:278px;" placeholder="Paste the job posting here for estimated resume keyword matching, gap detection, and role-specific interview traps. Leave blank to coach purely from your target role title and resume."></textarea>
           </div>
         </div>
 
@@ -194,7 +194,7 @@
               <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
               <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
             </svg>
-            Your sessions auto-save locally in your browser.
+            Live AI sends resume, job and answer text to the selected AI provider for processing. Remove contact details and sensitive information. Saved sessions stay in this browser.
           </span>
 
           <div class="flex-row">
@@ -274,7 +274,7 @@
             <div class="card-header">
               <div>
                 <h3 class="card-title">Missing Keywords &amp; Gaps</h3>
-                <p class="card-desc">High-signal requirements to weave into your resume &amp; stories</p>
+                <p class="card-desc">Requirements to learn or demonstrate honestly if you have relevant experience</p>
               </div>
               <span class="chip chip-gap" id="missingCountChip">0</span>
             </div>
@@ -310,7 +310,7 @@
           <div class="card-header">
             <div>
               <h3 class="card-title">Resume Bullet Upgrades</h3>
-              <p class="card-desc">Before → after rewrites with stronger action verbs and measurable framing</p>
+              <p class="card-desc">Review suggested rewrites against your actual experience. Never add unverified skills, responsibilities or results.</p>
             </div>
           </div>
           <div class="stack-md" id="bulletRewritesList"></div>
@@ -370,7 +370,7 @@
               <button type="button" class="btn btn-ghost btn-sm" id="toggleHintBtn">Show Coach Hint</button>
             </div>
 
-            <textarea id="answerInput" class="textarea textarea-sm" style="min-height:175px;" placeholder="Type your answer here as you would say it aloud — or click Speak Answer to dictate using your microphone…"></textarea>
+            <textarea id="answerInput" maxlength="4000" class="textarea textarea-sm" style="min-height:175px;" placeholder="Type your answer here as you would say it aloud — or click Speak Answer to dictate using your microphone…"></textarea>
 
             <div class="answer-toolbar">
               <div class="toolbar-left">
@@ -415,16 +415,17 @@
           </div>
         </div>
 
+        <p class="text-sm text-muted" style="margin:0 0 10px;">Practice estimate: 45% resume match + 55% scored-answer average. Not a hiring prediction.</p>
         <div class="grid-4">
           <div class="kpi-card">
-            <div class="kpi-label">Readiness Score</div>
+            <div class="kpi-label">Readiness Estimate</div>
             <div class="kpi-value" id="kpiReadiness">—</div>
-            <div class="kpi-sub" id="kpiReadinessSub">Match + mock average</div>
+            <div class="kpi-sub" id="kpiReadinessSub">45% resume match + 55% scored-answer average; practice estimate, not a hiring prediction</div>
           </div>
           <div class="kpi-card">
             <div class="kpi-label">Resume Match</div>
             <div class="kpi-value" id="kpiMatch">—</div>
-            <div class="kpi-sub">Target role alignment</div>
+            <div class="kpi-sub">Estimated role alignment, not an employer ATS score</div>
           </div>
           <div class="kpi-card">
             <div class="kpi-label">Mock Average</div>
