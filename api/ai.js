@@ -39,13 +39,43 @@ function extractJson(rawText) {
   }
 }
 
+async function discoverFlashModel(apiKey) {
+  try {
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`
+    );
+    if (!res.ok) return null;
+    const json = await res.json();
+    const models = Array.isArray(json.models) ? json.models : [];
+    const candidates = models
+      .filter(
+        (m) =>
+          m.name &&
+          Array.isArray(m.supportedGenerationMethods) &&
+          m.supportedGenerationMethods.includes('generateContent') &&
+          /gemini/i.test(m.name) &&
+          /flash/i.test(m.name) &&
+          !/image|audio|tts|embed|live|preview/i.test(m.name)
+      )
+      .map((m) => m.name.replace(/^models\//, ''))
+      .sort()
+      .reverse();
+    return candidates[0] || null;
+  } catch (_) {
+    return null;
+  }
+}
+
 async function callGemini({ apiKey, model, systemPrompt, userPrompt }) {
-  const modelsToTry = [model, 'gemini-2.5-flash', 'gemini-2.0-flash'].filter(
-    (m, i, arr) => m && arr.indexOf(m) === i
-  );
+  const modelsToTry = [
+    model,
+    'gemini-3.8-flash',
+    'gemini-3.5-flash-lite',
+    'gemini-2.5-flash',
+  ].filter((m, i, arr) => m && arr.indexOf(m) === i);
   let lastError = null;
 
-  for (const currentModel of modelsToTry) {
+  const tryModel = async (currentModel) => {
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
       currentModel
     )}:generateContent?key=${encodeURIComponent(apiKey)}`;
@@ -67,12 +97,11 @@ async function callGemini({ apiKey, model, systemPrompt, userPrompt }) {
 
     if (!response.ok) {
       const errBody = await response.text().catch(() => '');
-      lastError = new Error(
+      const err = new Error(
         `Gemini API (${currentModel}) returned ${response.status}: ${errBody.slice(0, 240)}`
       );
-      // Try next fallback model only on 404/400 model errors
-      if (response.status === 404 || response.status === 400) continue;
-      throw lastError;
+      err.status = response.status;
+      throw err;
     }
 
     const data = await response.json();
@@ -81,6 +110,22 @@ async function callGemini({ apiKey, model, systemPrompt, userPrompt }) {
         ?.map((p) => p.text || '')
         .join('') || '';
     return { parsed: extractJson(text), model: currentModel, provider: 'gemini' };
+  };
+
+  for (const currentModel of modelsToTry) {
+    try {
+      return await tryModel(currentModel);
+    } catch (err) {
+      lastError = err;
+      if (err.status === 404 || err.status === 400) continue;
+      throw err;
+    }
+  }
+
+  // Dynamic fallback: discover the newest available Flash model for this key
+  const discovered = await discoverFlashModel(apiKey);
+  if (discovered && !modelsToTry.includes(discovered)) {
+    return await tryModel(discovered);
   }
 
   throw lastError || new Error('Gemini request failed');
@@ -175,7 +220,7 @@ export default async function handler(req, res) {
       configuredProvider === 'gemini'
         ? await callGemini({
             apiKey: geminiKey,
-            model: process.env.GEMINI_MODEL || 'gemini-2.5-flash',
+            model: process.env.GEMINI_MODEL || 'gemini-3.8-flash',
             systemPrompt,
             userPrompt,
           })
